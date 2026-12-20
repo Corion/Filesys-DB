@@ -28,6 +28,8 @@ BEGIN {
 $ENV{HOME} //= $ENV{USERPROFILE}; # to shut up Music::Tag complaining about undefined $ENV{HOME}
 }
 
+binmode STDOUT, ':encoding(UTF-8)';
+
 GetOptions(
     'mountpoint|m=s' => \my $mountpoint,
     'alias|a=s'      => \my $mount_alias,
