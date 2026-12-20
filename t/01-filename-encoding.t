@@ -3,13 +3,17 @@ use 5.020;
 use Test::More tests => 5;
 
 use DBIx::RunSQL;
+use DBD::SQLite::Constants ':dbd_sqlite_string_mode';
 use Filesys::DB;
 use Filesys::DB::FTS::Tokenizer;
 use Encode 'is_utf8';
 
 my $dbh = DBIx::RunSQL->create(
     sql => 'sql/create.sql',
-    dsn => 'dbi:SQLite:dbname=:memory:'
+    dsn => 'dbi:SQLite:dbname=:memory:',
+    options => {
+        sqlite_string_mode => DBD_SQLITE_STRING_MODE_UNICODE_STRICT,
+    },
 );
 
 my $store = Filesys::DB->new(

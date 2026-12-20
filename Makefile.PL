@@ -71,6 +71,7 @@ my %module = (
 
         'Carp'                      => 0,
         'DBD::SQLite'               => '1.71_06',
+        'DBD::SQLite::Constants'    => '1.71_06',
         'DBIx::RunSQL'              => 0,
         'PadWalker'                 => 0,
         'Moo'                       => 2, # for some hashes-as-objects

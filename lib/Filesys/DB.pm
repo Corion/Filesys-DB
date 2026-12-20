@@ -534,8 +534,10 @@ sub _inflate_filename( $self, $mountpoint, $filename ) {
     return Filesys::Filename->new( value => $filename, encoding => $mp->{encoding} )
 }
 
+# $entry may arrive as raw UTF-8 octets if the DBH was not switched to
+# Unicode mode
 sub _inflate_entry( $self, $entry ) {
-    my $res = $self->json->decode( $entry->{entry_json} );
+    my $res = _inflate_json( $entry->{entry_json});
     $res->{filename} = $self->_inflate_filename( $res->{mountpoint}, $res->{filename});
     $res->{entry_id} = $entry->{entry_id};
     return $res
@@ -543,6 +545,8 @@ sub _inflate_entry( $self, $entry ) {
 
 # This is far more paranoid than it should be. We should make sure we always
 # (and only ever) write UTF-8 encoded data, especially filenames and JSON
+# If we have a DB handle that does not return Unicode, this paranoia is
+# warranted.
 sub _inflate_json( $json ) {
     my $str = $json;
 
