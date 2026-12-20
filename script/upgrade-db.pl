@@ -45,6 +45,7 @@ sub migrate_db( $schema_def, $db_file ) {
     $dbh->do("attach database '$tempname' as new");
     $dbh->do("attach database '$db_file' as old");
 
+    # Here, we should also copy the FTS data, I guess
     DBIx::RunSQL->run_sql_file(
         dbh     => $dbh,
         fh      => \*DATA,
@@ -70,6 +71,5 @@ for my $f (@ARGV) {
 
 __DATA__
 insert into new.filesystem_entry      select entry_json, entry_id           from old.filesystem_entry;
-insert into new.filesystem_relation   select relation_json                  from old.filesystem_relation;
 insert into new.filesystem_collection select collection_json, collection_id from old.filesystem_collection;
-insert into new.filesystem_membership select membership_json                from old.filesystem_membership;
+insert into new.filesystem_membership (membership_json) select membership_json                from old.filesystem_membership;
