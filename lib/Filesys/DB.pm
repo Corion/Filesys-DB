@@ -48,8 +48,7 @@ around BUILDARGS => sub ($orig, $class, @args) {
     $args->{ dbh }->{options} //= {
         RaiseError => 1,
         PrintError => 0,
-        # No - we want raw bytes in and out, as we'll do the en/decoding ourselves
-        #sqlite_unicode => 1, #$use_unicode
+        # We want Unicode in and out of the database
         sqlite_string_mode => DBD_SQLITE_STRING_MODE_UNICODE_STRICT,
     };
 
