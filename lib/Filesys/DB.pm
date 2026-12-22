@@ -596,8 +596,8 @@ sub find_direntry_by_filename( $self, $filename ) {
         select entry_json
              , entry_id
           from filesystem_entry
-        where filename = :fn
-          and mountpoint = :mountpoint
+         where filename = :fn
+           and mountpoint = :mountpoint
 SQL
 
     if( @$res ) {
