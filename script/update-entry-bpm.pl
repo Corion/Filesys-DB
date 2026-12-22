@@ -80,4 +80,5 @@ for my $file ( @entries ) {
     } else {
         say "Malformed BPM: '$bpm', skipping";
     }
+    wait; # so we don't run out of PIDs
 }
