@@ -5,6 +5,7 @@ use DBIx::RunSQL;
 use Getopt::Long;
 use YAML 'LoadFile';
 use PerlX::Maybe;
+use Text::Table;
 
 our $order_by='';
 our $direction='';
@@ -75,9 +76,18 @@ my $store = Filesys::DB->new(
 );
 
 if( $output_format eq 'table' ) {
-    print DBIx::RunSQL->format_results(
-        sth => $store->entries( \@columns, $sql),
-    );
+    # Hrr - we want the inflated filenames, but still want to keep the DBI
+    # column metadata here...
+    my $sth = $store->entries( \@columns, $sql);
+    my @header = $sth->{NAME}->@*;
+    my $table = Text::Table->new( @header );
+    my @entries =
+        map {
+            $_->{filename} = $store->_inflate_filename($_->{mountpoint}, $_->{filename})->native;
+            [ @{ $_ }{ @header } ]
+        } $sth->fetchall_arrayref({})->@*;
+    $table->load( @entries );
+    print $table;
 } else {
     use File::Basename;
     print dirname($_),"\0"
