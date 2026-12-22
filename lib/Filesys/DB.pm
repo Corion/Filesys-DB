@@ -135,7 +135,9 @@ sub bind_lexicals( $self, $sql, $level, $lexicals ) {
             }} until defined $name or $@ or $real_level > $level+10;
             croak "Mapping variable at level $level containing <$_>, but found at $real_level";
         };
-        var_name($level, \$_) => $_
+        my $name = var_name($level, \$_);
+        $name =~ s!^\$!!;
+        $name => $_
     } @$lexicals;
 
     return $self->bind_named( $sql, \%parameters );
@@ -162,32 +164,31 @@ sub bind_named( $self, $sql, $parameters ) {
 
     my $parameter_names = $sth->{ParamValues};
 
-    while (my ($name,$value) = each %$parameter_names) {
-        (my $perl_name) = ($name =~ m!(\w+)!);
-        $perl_name = '$' . $perl_name;
-        if( ! exists $parameters->{$perl_name}) {
-            croak "Missing bind parameter '$perl_name'";
+    while (my ($n,$value) = each %$parameter_names) {
+        (my $name) = ($n =~ /(\w+)/);
+        if( ! exists $parameters->{$name}) {
+            croak "Missing bind parameter '$name'";
         };
         my $type = SQL_VARCHAR;
 
         # This is a horrible API, but so is using uplevel'ed variables
-        if( my $r = ref $parameters->{$perl_name}) {
+        if( my $r = ref $parameters->{$name}) {
             if( $r eq 'SCALAR' ) {
                 $type = SQL_INTEGER;
                 # Clear out old variable binding:
-                my $v = $parameters->{$perl_name};
-                delete $parameters->{$perl_name};
-                $parameters->{$perl_name} = $$v;
+                my $v = $parameters->{$name};
+                delete $parameters->{$name};
+                $parameters->{$name} = $$v;
             } elsif( $r eq 'ARRAY' ) {
                 $type = SQL_INTEGER;
                 # Clear out old variable binding:
-                my $v = $parameters->{$perl_name};
-                delete $parameters->{$perl_name};
-                $parameters->{$perl_name} = $v->[0];
+                my $v = $parameters->{$name};
+                delete $parameters->{$name};
+                $parameters->{$name} = $v->[0];
                 $type = $v->[1];
             }
         }
-        $sth->bind_param($name => $parameters->{$perl_name}, $type)
+        $sth->bind_param($n => $parameters->{$name}, $type)
     };
 
     return $sth
