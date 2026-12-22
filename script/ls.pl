@@ -14,6 +14,7 @@ GetOptions(
     'alias|a=s' => \my $mount_alias,
     'config|f=s' => \my $config_file,
     'columns|c=s' => \my @columns,
+    'limit=n'         => \my $limit,
     'output-format=s' => \$output_format,
 
     # ls options
@@ -36,6 +37,10 @@ my $sql = join " ", @ARGV;
 
 if( $order_by ) {
     $sql .= " order by $order_by $direction";
+}
+
+if( $limit ) {
+    $sql .= " limit $limit";
 }
 
 my $config = {};
