@@ -4,6 +4,7 @@ use Moo 2;
 use experimental 'signatures';
 use Filesys::DB;
 use Filesys::DB::Entry;
+use Encode 'encode', 'decode';
 use JSON;
 
 has [
@@ -29,6 +30,15 @@ has 'store' => (
     is => 'ro',
     weak => 1,
 );
+
+has 'json' => (
+    is => 'ro',
+    lazy => 1,
+    default => sub {
+        JSON->new()
+    },
+);
+
 
 sub fetch_items( $self, $store, $id=$self->collection_id ) {
     my $items = $store->selectall_named( <<'SQL', $id );
@@ -78,9 +88,8 @@ SQL
 }
 
 sub from_row( $class, $store, $row ) {
-    my $payload = decode_json( $row->{collection_json});
+    my $payload = decode_json( encode('UTF-8', $row->{collection_json}));
     return $class->new({ collection_id => $row->{collection_id}, store => $store, $payload->%* });
 }
-
 
 1;

@@ -657,7 +657,7 @@ sub maintain_collections( $self, %options ) {
     for my $rel ( $collections->@* ) {
         # Update the connection via name and generator id:
         my $collection_title = $rel->{collection_title};
-        $collection_title = decode('UTF-8', $collection_title);
+        #$collection_title = decode('UTF-8', $collection_title);
         next unless defined $collection_title; # NULLs don't get added
         next if $collection_title eq EXISTS_BUT_EMPTY;
 
