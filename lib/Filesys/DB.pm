@@ -374,6 +374,28 @@ SQL
     return $info
 }
 
+sub update_direntry_values_by_entry_id( $self, $info, %values ) {
+    if( !defined $info->{entry_id}) {
+        croak sprintf "Need an 'entry_id' for '%s'", $info->{filename}->value;
+    };
+
+    my $update = \%values;
+    my $entry_id = \$info->{entry_id};
+
+    my $set = join ", ", map { qq{"$_" = \$$_ } } sort keys %values;
+    my $sql = <<SQL;
+        update filesystem_entry
+           set $set
+         where entry_id = :entry_id
+SQL
+warn $sql;
+$values{ entry_id } = \$info->{entry_id};
+use Data::Dumper; warn Dumper \%values;
+warn "Binding";
+    my $sth = $self->bind_named( $sql, \%values );
+    $sth->execute();
+}
+
 sub delete_direntry( $self, $info ) {
     my $local_filename = $info->{filename};
     (my($mountpoint), $info->{filename}) = $self->to_alias( $info->{filename});
@@ -605,6 +627,22 @@ SQL
     }
     return $res->[0]
 }
+
+# here, we take the path as primary key:
+sub find_direntry( $self, $entry_id ) {
+    my $res = $self->selectall_named(<<'SQL', $entry_id);
+        select entry_json
+             , entry_id
+          from filesystem_entry
+         where entry_id = :entry_id
+SQL
+
+    if( @$res ) {
+        $res->[0] = $self->_inflate_entry( $res->[0] );
+    }
+    return $res->[0]
+}
+
 
 =head2 C<< ->integrity_check >>
 
