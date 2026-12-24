@@ -219,9 +219,10 @@ sub execute_named_ex( $self, %options ) {
 
 sub execute_named {
     my( $self, $sql ) = splice @_, 0, 2;
+    my $lex = \@_;
     return $self->execute_named_ex(
         sth => $sql,
-        lexicals => [@_],
+        lexicals => $lex,
         level => 2,
     );
 };
