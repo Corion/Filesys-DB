@@ -1,7 +1,7 @@
 package Filesys::DB;
 use 5.020;
 use Moo 2;
-use experimental 'signatures';
+use experimental 'signatures', 'try';
 
 use DBI ':sql_types';
 use DBD::SQLite;
@@ -130,10 +130,24 @@ sub bind_lexicals( $self, $sql, $level, $lexicals ) {
         if( ! var_name($level, \$_)) {
             my $real_level = 1;
             my $name;
-            do { eval {
-                $name = var_name($real_level++, \$_);
-            }} until defined $name or $@ or $real_level > $level+10;
-            croak "Mapping variable at level $level containing <$_>, but found at $real_level";
+            my $err;
+            do {
+                try {
+                    $name = var_name($real_level++, \$_);
+                } catch( $e ) {
+                    $err = $e;
+                }
+            } until defined $name or $err or $real_level > $level+10;
+
+            if( $err ) {
+                croak "Did not find value '$_' looking upwards $real_level stack frames, got $err";
+
+            } elsif( $name ) {
+                croak "Mapping variable '$name' at level $level containing '$_', but found at $real_level";
+
+            } else {
+                croak "Couldn't find name for value '$_' even looking 10 stack frames up.";
+            }
         };
         my $name = var_name($level, \$_);
         $name =~ s!^\$!!;
