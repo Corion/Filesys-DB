@@ -58,7 +58,7 @@ create table filesystem_collection (
     , collection_id          integer primary key not null
     , collection_type        generated always as (json_extract(collection_json, '$.collection_type')) -- 'directory', 'album', 'documents', ???
     , collection_type_visual generated always as (json_extract(collection_json, '$.collection_type_visual')) -- 'Directory' ???
-    , parent_id              generated always as (json_extract(collection_json, '$.parent_id'))
+    , parent_id              generated always as (json_extract(collection_json, '$.parent_id')) -- entry_id of the directory, not the parent collection!
     , title                  generated always as (json_extract(collection_json, '$.title'))
     , image                  generated always as (json_extract(collection_json, '$.image'))
 
