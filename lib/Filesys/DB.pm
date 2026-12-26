@@ -212,7 +212,15 @@ sub bind_named( $self, $sql, $parameters ) {
 sub execute_named_ex( $self, %options ) {
     $options{ level } //= 1;
     my $sql = $options{ sth } // $options{ sql };
-    my $sth = $self->bind_lexicals( $sql, $options{ level }+1, $options{ lexicals });
+
+    my $sth;
+    if( $options{ lexicals }) {
+        $sth = $self->bind_lexicals( $sql, $options{ level }+1, $options{ lexicals });
+
+    } elsif( $options{ placeholders }) {
+        $sth = $self->bind_named( $sql, $options{ placeholders });
+    }
+
     $sth->execute;
     # we also want to lock the hashes we return here, I guess
     return $sth
@@ -230,14 +238,14 @@ sub execute_named {
 
 sub selectall_named_ex($self, %options) {
     $options{ level } //= 1;
-    # Shouldn't this just be ->execute_named_ex ?!
     my $sql = $options{ sth } // $options{ sql };
-    my $sth = $self->bind_lexicals( $sql, $options{ level }+1, $options{ lexicals });
-    if(! eval {
-        $sth->execute;
-        1;
-    }) {
-        croak "$@\n$sql";
+    # Shouldn't this just be ->execute_named_ex ?!
+    my $sth;
+    try {
+        $sth = $self->execute_named_ex( %options );
+
+    } catch( $err ) {
+        croak "$err\n$sql";
     }
     # we also want to lock the hashes we return here, I guess
     return $sth->fetchall_arrayref({})
@@ -249,7 +257,7 @@ sub selectall_named {
     my $lex = \@_;
     return $self->selectall_named_ex(
         sql   => $sql,
-        level => 2,
+        level => 3,
         lexicals => $lex,
     );
 }
