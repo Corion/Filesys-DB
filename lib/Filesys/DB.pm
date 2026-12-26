@@ -128,12 +128,13 @@ sub bind_lexicals( $self, $sql, $level, $lexicals ) {
     # Gather the names of the variables used in the routine calling us
     my %parameters = map {
         if( ! var_name($level, \$_)) {
-            my $real_level = 1;
+            my $real_level = 0;
             my $name;
             my $err;
             do {
+                $real_level++;
                 try {
-                    $name = var_name($real_level++, \$_);
+                    $name = var_name($real_level, \$_);
                 } catch( $e ) {
                     $err = $e;
                 }
