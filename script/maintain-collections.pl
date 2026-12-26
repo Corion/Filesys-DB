@@ -2,9 +2,7 @@
 use strict;
 use 5.020;
 
-#use Filter::signatures;
-use feature 'signatures';
-no warnings 'experimental::signatures';
+use experimental 'signatures';
 use PerlX::Maybe;
 
 use Filesys::DB;
@@ -27,6 +25,23 @@ use Filesys::DB::FTS::Tokenizer; # so that the tokenizer subroutine is found
 BEGIN {
 $ENV{HOME} //= $ENV{USERPROFILE}; # to shut up Music::Tag complaining about undefined $ENV{HOME}
 }
+
+=head1 NAME
+
+maintain-collections.pl - generate automatic collections
+
+=head1 SYNOPSIS
+
+maintain-collections.pl
+
+=head1 DESCRIPTION
+
+This program maintains the automatic collections described in
+C<collections.yaml> and regenerates them. It deletes all currently existing
+collections with the same C<cluster_name>, then runs the SQL statements
+to recreate them.
+
+=cut
 
 binmode STDOUT, ':encoding(UTF-8)';
 
