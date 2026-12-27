@@ -47,4 +47,15 @@ SQL
     $class->from_row( $store => $entry->[0] );
 }
 
+sub update( $self, $store, %values ) {
+    for my $k (sort keys %values) {
+       if( exists $self->{$k} ) {
+           $self->{$k} = delete $values{ $k };
+       }
+    };
+    $self->content->%* = ( $self->content->%*, %values );
+
+    $store->insert_or_update_direntry( +{ $self->%* } );
+}
+
 1;
