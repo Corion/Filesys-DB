@@ -214,7 +214,7 @@ sub execute_named_ex( $self, %options ) {
     my $sql = $options{ sth } // $options{ sql };
 
     my $sth;
-    if( $options{ lexicals }) {
+    if( $options{ lexicals } or !$options{ placeholders }) {
         $sth = $self->bind_lexicals( $sql, $options{ level }+1, $options{ lexicals });
 
     } elsif( $options{ placeholders }) {
