@@ -379,7 +379,7 @@ SQL
         $res = $tmp_res->{entry_id};
 
     } else {
-        # $info->{filename} must be unique
+        # ($info->{filename}, mountpoint) must be unique
         my $tmp_res = $self->selectall_named(<<'SQL', $value );
             insert into filesystem_entry (entry_json)
             values (:value)
