@@ -28,6 +28,11 @@ has [
     is => 'ro',
 );
 
+has 'content' => (
+    is => 'lazy',
+    default => sub { {} },
+);
+
 sub from_row( $class, $store, $entry ) {
     return $class->new($store->_inflate_entry( $entry ));
 }
