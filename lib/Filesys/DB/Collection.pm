@@ -49,7 +49,7 @@ sub fetch_items( $self, $store, $id=$self->collection_id ) {
           join filesystem_membership m on c.collection_id = m.collection_id
           join filesystem_entry e on m.entry_id=e.entry_id
          where c.collection_id = $id
-      order by 0+m.position asc
+      order by m.position is null, 0+m.position asc
 SQL
     my %position;
     for ($items->@*) {
