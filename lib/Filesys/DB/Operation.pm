@@ -883,6 +883,8 @@ sub maintain_collection_images( $self, %options ) {
  returning filesystem_collection.collection_id
 
     say DBIx::RunSQL->format_results( sth => $no_image );
+
+    # Maybe we want to return the ids of the collections here?!
 }
 
 =head2 C<< ->cleanup_database >>
