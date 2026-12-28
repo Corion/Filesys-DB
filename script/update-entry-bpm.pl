@@ -8,6 +8,7 @@ no warnings 'experimental::signatures';
 use PerlX::Maybe;
 
 use Filesys::DB;
+use Filesys::DB::Entry;
 use Filesys::DB::Watcher;
 use Filesys::DB::Operation;
 
@@ -16,7 +17,6 @@ use Getopt::Long;
 use POSIX 'strftime';
 use Encode 'encode', 'decode';
 
-use JSON::Path;
 use YAML 'LoadFile';
 
 use File::Basename;
@@ -57,25 +57,23 @@ if( $limit ) {
     $sql_where .= " limit $limit";
 }
 
-my @columns = ('mountpoint','filename');
+my @columns = ('entry_id', 'entry_json');
 my $sth = $store->entries( \@columns, $sql_where);
 
 my @entries = map {
-            $_->{filename} = $store->_inflate_filename($_->{mountpoint}, $_->{filename})->native;
-            $_
+            Filesys::DB::Entry->from_row( $store, $_ )
     } $sth->fetchall_arrayref({})->@*;
 
-my $jpath = JSON::Path->new( 'content.bpm' );
 for my $file ( @entries ) {
-    say $file->{filename};
-    open my $dr, '-|', 'deeprhythm-bpm', '-q', $file->{filename}
-        or die "Couldn't launch deeprhythm-bpm: $!";
-    my $bpm = <$dr>;
+    say $file->{filename}->native;
+    #open my $dr, '-|', 'deeprhythm-bpm', '-q', $file->{filename}->native
+    #    or die "Couldn't launch deeprhythm-bpm: $!";
+    #my $bpm = <$dr>;
+    my $bpm = '0.0';
     $bpm =~ s!\s+\z!!;
     if( $bpm =~ /^([\d.]+)$/ ) {
-        $jpath->set( $file, $bpm );
         if( ! $dry_run ) {
-            $store->insert_or_update_direntry( $file );
+            $file->update( $store, bpm => $bpm );
         }
     } else {
         say "Malformed BPM: '$bpm', skipping";
