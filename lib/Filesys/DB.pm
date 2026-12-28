@@ -421,11 +421,11 @@ warn "Binding";
 
 sub delete_direntry( $self, $info ) {
     my $local_filename = $info->{filename};
-    (my($mountpoint), $info->{filename}) = $self->to_alias( $info->{filename});
 
     my $res;
     if( defined $info->{entry_id}) {
         my $entry_id = \$info->{entry_id};
+        warn "Deleting filesystem entry $$entry_id";
         my $tmp_res = $self->selectall_named(<<'SQL', $entry_id )->[0];
             delete from filesystem_entry
             where entry_id=:entry_id
@@ -435,6 +435,7 @@ SQL
 
     } else {
         # $info->{filename} must exist
+        (my($mountpoint), $info->{filename}) = $self->to_alias( $info->{filename});
         my $filename = $info->{filename}->value;
         my $tmp_res = $self->selectall_named(<<'SQL', $mountpoint, $filename );
             delete from filesystem_entry
@@ -444,6 +445,16 @@ SQL
 SQL
         $res = $tmp_res->[0]->{entry_id};
     };
+
+    # Also remove the file from up all collections it was in
+    if( $res ) {
+        my $entry_id = $res;
+        $self->execute_named( <<'SQL', $entry_id );
+            delete from filesystem_membership
+             where entry_id = :entry_id
+SQL
+    }
+
     $info->{entry_id} = $res;
     $info->{filename} = $local_filename;
     return $info
@@ -670,8 +681,9 @@ SQL
 =head2 C<< ->integrity_check >>
 
   my $problems = $fs->integrity_check()->fetchall_arrayref({});
-  for my $entry (@$problems) {
-      say "$entry->{filename} ($entry->{entry_id}): $entry->{reason}";
+  for my $problem ($problems->@*) {
+      say "$problem->{filename} ($problem->{entry_id}): $problem->{reason}";
+      say "$problem->{suggested_action}";
   }
 
 Run some integrity checks on the database.
@@ -680,15 +692,36 @@ Run some integrity checks on the database.
 
 sub integrity_check( $self ) {
     my @res;
-    my $invalid_mountpoint = $self->execute_named( <<'SQL' );
+    my $invalid_mountpoint = $self->selectall_named( <<'SQL' );
         select entry_id
              , filename
-             , 'Empty mountpoint, run fix-mountpoint' as reason
+             , null as collection_id
+             , 'Empty mountpoint' as reason
+             , 'run fix-mountpoint' as suggested_action
           from filesystem_entry
         where mountpoint is null
            or mountpoint = ''
 SQL
-    return $invalid_mountpoint
+
+    my $inconsistent_parent_entries = $self->selectall_named(<<'SQL');
+        with inconsistent_parent_entries as (
+            select collection_id
+              from filesystem_collection c
+              join filesystem_entry e on c.parent_id = e.entry_id
+             where c.collection_type = 'directory'
+               and e.entry_type <> 'directory'
+        )
+        select c.collection_id
+             , e.filename
+             , c.parent_id as entry_id
+             , 'Filesystem entry should be a directory' as reason
+             , 'Investigate entry and collection' as suggested_action
+          from inconsistent_parent_entries cp
+          join filesystem_collection c on cp.collection_id = c.collection_id
+          join filesystem_entry e on c.parent_id = e.entry_id
+SQL
+
+    return [$invalid_mountpoint->@*, $inconsistent_parent_entries]
 }
 
 sub entries_ex( $self, %options ) {
