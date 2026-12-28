@@ -885,6 +885,140 @@ sub maintain_collection_images( $self, %options ) {
     say DBIx::RunSQL->format_results( sth => $no_image );
 }
 
+=head2 C<< ->cleanup_database >>
+
+Performs some cleanup queries to remove stale information from the database.
+
+The following actions are performed:
+
+Delete C<directory> collections that have no entries in them. These likely
+resulted from a directory being renamed and the files having been removed
+already due to a rescan.
+
+Delete entries from C<filesystem_membership> where either the collection or
+the C<filesystem_entry> do not exist anymore.
+
+Delete entries from C<filesystem_membership> that refer to the same file
+if the directory does not match the path to the file.
+
+=cut
+
+sub cleanup_database( $self ) {
+    my $changed;
+    my $count = $self->store->execute_named( <<'SQL' );
+        with linked_files as (
+        select c.collection_id, count(m.entry_id) as members, count(e.entry_id) as file_entries
+          from filesystem_collection c
+          join filesystem_membership m on m.collection_id = c.collection_id
+     left join filesystem_entry e on m.entry_id = e.entry_id
+      group by c.collection_id
+    ),
+    empty_collections as (
+        select c.*, l.members, l.file_entries
+          from linked_files l
+          join filesystem_collection c on l.collection_id = c.collection_id
+         where file_entries = 0
+    )
+    delete
+      from filesystem_collection
+     where collection_id in (select collection_id from empty_collections)
+SQL
+    $changed += $count;
+
+    my $actions_for_collections_without_directory = <<'SQL';
+  with collection_without_directory as (
+    select collection_id
+      from filesystem_collection c
+      left join filesystem_entry e on c.parent_id = e.entry_id
+     where e.entry_id is NULL
+       and c.collection_type = 'directory'
+  ),
+  proposed_action as (
+    select cd.collection_id
+         , c.title
+    	 , c.parent_id
+         , ec.entry_id as new_parent_id
+    	 , ec.filename
+    	 , case WHEN ec.entry_id is not null then 'update'
+    	        else 'delete'
+    	   end as action
+      from collection_without_directory cd
+      left join filesystem_collection c on cd.collection_id = c.collection_id
+      left join filesystem_entry ec on ec.entry_type = 'directory' and ec.filename like '%/'||c.title||'%'
+     order by cd.collection_id
+  )
+SQL
+
+    # Remove all directory collections that do not have a filesystem_entry
+    # anymore
+    $count = $self->store->execute_named( <<SQL );
+      $actions_for_collections_without_directory
+    delete from filesystem_collection
+     where collection_id in (select collection_id from proposed_action where action = 'delete')
+SQL
+    $changed += $count;
+
+    # Update all directory collections that do have similar-enough
+    # filesystem_entry
+    $count = $self->store->execute_named( <<SQL );
+      $actions_for_collections_without_directory
+    update filesystem_collection as c
+       set collection_json = json_set( collection_json, '$.parent_id', a.new_parent_id)
+      from proposed_action a where c.collection_id = a.collection_id
+SQL
+    $changed += $count;
+
+    $count = $self->store->execute_named( <<'SQL' );
+        with dangling_memberships as (
+            select m.membership_id
+              from filesystem_membership m
+         left join filesystem_entry e on m.entry_id = e.entry_id
+         left join filesystem_collection c on m.collection_id = c.collection_id
+             where e.entry_id is null or c.collection_id is null
+        )
+        delete
+          from filesystem_membership where membership_id in (select * from dangling_memberships)
+SQL
+    $changed += $count;
+
+    $count = $self->store->execute_named( <<'SQL' );
+        with doubly_linked_files as (
+        select e.entry_id
+             , count(*)
+          FROM filesystem_entry e
+          join filesystem_membership m on e.entry_id = m.entry_id
+          join filesystem_collection c on c.collection_type = 'directory' and c.collection_id = m.collection_id
+      group by e.entry_id
+        having count(*) > 1
+        )
+        , proposed_action as (
+        select
+               substr( e.filename, 0, length( ce.filename )+1) as part
+             , case when substr( e.filename, 0, length( ce.filename )+1) = ce.filename
+                   then 'keep'
+                   else 'delete'
+               end as action
+             , e.filename
+             , ce.filename
+             , c.collection_id
+             , c.title
+             , m.membership_id
+         from doubly_linked_files l
+         join filesystem_entry e on l.entry_id = e.entry_id
+         join filesystem_membership m on e.entry_id = m.entry_id
+         join filesystem_collection c on m.collection_id = c.collection_id and c.collection_type = 'directory'
+         join filesystem_entry ce on c.parent_id = ce.entry_id
+        order by e.filename
+        )
+        delete
+          from filesystem_membership
+         where membership_id in (select membership_id from proposed_action where action = 'delete')
+SQL
+    $changed += $count;
+
+    return $changed
+}
+
 1;
 
 # Should we have a trigger that removes the image from a collection if the
