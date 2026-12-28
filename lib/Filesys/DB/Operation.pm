@@ -381,6 +381,12 @@ sub _wants_rescan( $self, $info, $options ) {
     return wantarray ? ($do_scan, $reason) : $do_scan;
 }
 
+=head2 C<< ->update_properties >>
+
+Updates the properties of a file by rescanning the file
+
+=cut
+
 sub update_properties( $self, $info, %options ) {
     my $last_ts = $options{ last_ts } = $info->{last_scanned} // '';
     my $dry_run = exists $options{ dry_run }
