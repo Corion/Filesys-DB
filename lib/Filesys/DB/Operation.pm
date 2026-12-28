@@ -690,7 +690,6 @@ sub maintain_collections( $self, %options ) {
         # XXX Wipe existing membership, if it is different
 
         # Create new membership
-                warn "->insert_or_update_membership";
         $store->insert_or_update_membership({
             collection_id => $collections{ $collection_title }->{collection_id},
             entry_id => 0+$rel->{entry_id},
