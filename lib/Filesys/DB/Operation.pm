@@ -568,6 +568,126 @@ sub do_scan( $self, %options ) {
     );
 }
 
+# We want a breadth-first FS scan, preferring the most recent entries
+# over older entries (as we assume that old entries don't change much)
+
+sub scan_tree_db( $self, %options ) {
+    $options{ level } //= 0;
+    $options{ level } += 1;
+    my @entries = $self->store->_inflate_sth( $self->store->entries_ex(%options));
+    $self->scan_entries(
+        file      => $options{ file },
+        directory => $options{ directory },
+        entries => \@entries,
+        # wanted has already happened
+        # queue does not exist
+    );
+
+    # We don't return anything, we simply scan the elements (above)
+    return;
+}
+
+sub scan_entries( $self, %options ) {
+    for my $entry (@{$options{entries}}) {
+        my $context = Filesys::TreeWalker::_collect_fs_info( $entry->{filename}, undef, $entry->{level} );
+
+        # Make the callbacks match the signature of ::Operation->do_scan callbacks
+        # ( change $entry to $entry->{filename}
+        if( $entry->{entry_type} eq 'file' ) {
+            $options{ file }->( $entry, undef, undef );
+        } elsif( $entry->{entry_type} eq 'directory' ) {
+            $options{ directory }->( $entry, undef, undef );
+        }
+    }
+    return;
+}
+
+=head2 C<< ->dbscan >>
+
+    my $items = $store->dbscan( where => <<~'SQL', dry_run => 1, );
+        filename like '%/incoming/%'
+    SQL
+
+    # $items->{rescan_collections}
+    # $items->{deleted_entries}
+    # $items->{stale_entries}
+
+Scan the entries of collections in the database in BFS on the filesystem to
+find files that have gone missing or need updating. If C<dry_run> is passed in,
+no action is taken, otherwise, the entries are updated/removed from
+the database.
+
+=cut
+
+sub dbscan( $self, %options ) {
+    $options{ where } //= '1=1';
+
+    my $dry_run = exists $options{ dry_run }
+                  ? delete $options{ dry_run }
+                  : $self->dry_run;
+
+    my %rescan_parents;
+    my %deleted_entries;
+    my %stale_entries;
+
+    $self->scan_tree_db(
+        file => sub( $info, $context, $queue ) {
+            # do a liveness check? and potentially delete the file entry
+            # also, have a dry-run option, just listing the files out of date?!
+            if( ! -e $info->{filename}->native) {
+                $deleted_entries{ $info->{entry_id} } = 1;
+                warn sprintf "File %s is gone", $info->{filename}->native;
+
+                my $parents = $self->store->find_memberships_by_type_child( 'directory', $info->{entry_id} );
+                # we don't use this information yet
+                for my $p ($parents->@*) {
+                    $rescan_parents{ $p->{collection_id } } = 1;
+                };
+
+                if( !$dry_run ) {
+                    # This blows away all other data, like tags, etc. as well.
+                    # Maybe we would want to mark it as orphaned instead?!
+                    # We should also mark the parent for a content re-scan
+                    # so we pick up new arrivals/renames
+                    #$self->do_delete({ filename => $info->{filename}});
+                    $self->do_delete({ entry_id => $info->{entry_id}});
+                    # Remove $
+                }
+
+            } else {
+
+                if( ! keys %$context ) {
+                    # We haven't hit the disk for the context, so fetch the
+                    # basic context
+                    $context = Filesys::TreeWalker::_collect_fs_info( $info->{filename} );
+                };
+
+                if( !$dry_run) {
+                    $info = $self->update_properties( $info, context => $context, dry_run => $dry_run );
+                }
+            }
+        },
+        directory => sub( $info, $context, $queue ) {
+            if( ! -e $info->{filename}->native) {
+                warn sprintf "Directory %s is gone", $info->{filename}->native;
+                $deleted_entries{ $info->{entry_id}} = 1;
+                if(! $dry_run ) {
+                    $self->do_delete({ filename => $info->{filename}});
+                }
+            };
+            return 1
+
+        },
+        where => $options{ where },
+    );
+
+    return {
+        rescan_collections => [ sort { $a <=> $b } keys %rescan_parents ],
+        deleted_entries    => [ sort { $a <=> $b } keys %deleted_entries ],
+        stale_entries      => [ sort { $a <=> $b } keys %stale_entries ],
+    }
+}
+
 sub do_update( $self, $info, %options ) {
     my $dry_run = exists $options{ dry_run }
                   ? delete $options{ dry_run }

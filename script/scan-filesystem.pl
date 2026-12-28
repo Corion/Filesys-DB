@@ -37,7 +37,7 @@ GetOptions(
     'all'            => \my $scan_all_mountpoints,
     'watch'          => \my $watch_all_mountpoints,
     'force'          => \my $force,
-    'cutoff'         => \my $cutoff,
+    'cutoff=s'       => \my $cutoff,
 );
 
 my $action = $watch_all_mountpoints ? 'watch'
@@ -71,39 +71,6 @@ if( $mount_alias && !@ARGV ) {
     push @ARGV, map { $store->mountpoints->{ $_ }->{directory}->native } sort keys %{$store->mountpoints}
 }
 
-# We want a breadth-first FS scan, preferring the most recent entries
-# over older entries (as we assume that old entries don't change much)
-
-sub scan_tree_db( %options ) {
-    $options{ level } //= 0;
-    $options{ level } += 1;
-    my @entries = $store->_inflate_sth( $store->entries_ex(%options));
-    scan_entries(
-        file      => $options{ file },
-        directory => $options{ directory },
-        entries => \@entries,
-        # wanted has already happened
-        # queue does not exist
-    );
-
-    # We don't return anything, we simply scan the elements (above)
-    return;
-}
-
-sub scan_entries( %options ) {
-    for my $entry (@{$options{entries}}) {
-        my $context = Filesys::TreeWalker::_collect_fs_info( $entry->{filename}, undef, $entry->{level} );
-
-        # Make the callbacks match the signature of ::Operation->do_scan callbacks
-        # ( change $entry to $entry->{filename}
-        if( $entry->{entry_type} eq 'file' ) {
-            $options{ file }->( $entry, undef, undef );
-        } elsif( $entry->{entry_type} eq 'directory' ) {
-            $options{ directory }->( $entry, undef, undef );
-        }
-    }
-}
-
 sub do_delete( $op, $info ) {
     $op->do_delete( $info );
 };
@@ -121,54 +88,17 @@ sub do_rescan( $op, @sql ) {
     my $where = join " ", @sql;
     status( sprintf "% 8s | %s", 'rescan', $where);
 
-    my %rescan_parents;
+    my $res = $op->dbscan(where => $where);
+    use Data::Dumper;
+    warn Dumper $res;
 
-    scan_tree_db(
-        file => sub( $info, $context, $queue ) {
-            # do a liveness check? and potentially delete the file entry
-            # also, have a dry-run option, just listing the files out of date?!
-            if( ! -e $info->{filename}->native) {
-
-                my $parents = $store->find_memberships_by_type_child( 'directory', $info->{entry_id} );
-                # we don't use this information yet
-                for my $p ($parents->@*) {
-                    $rescan_parents{ $p->{collection_id } } = 1;
-                };
-
-                do_delete($op, { filename => $info->{filename}});
-                # This blows away all other data, like tags, etc. as well.
-                # Maybe we would want to mark it as orphaned instead?!
-                # We should also mark the parent for a content re-scan
-                # so we pick up new arrivals/renames
-
-            } else {
-
-                if( ! keys %$context ) {
-                    # We haven't hit the disk for the context, so fetch the
-                    # basic context
-                    $context = Filesys::TreeWalker::_collect_fs_info( $info->{filename} );
-                };
-                $info = $op->update_properties( $info, context => $context );
-            }
-        },
-        directory => sub( $info, $context, $queue ) {
-            if( ! -e $info->{filename}->native) {
-                do_delete($op, { filename => $info->{filename}});
-            };
-            return 1
-
-        },
-        where => $where,
-    );
-
-    if( keys %rescan_parents) {
-        say "Need to rescan:";
-        for (map { $store->find_collection( $_ ) } sort { $a <=> $b } keys %rescan_parents) {
+    if( $res->{rescan_collections}->@*) {
+        say "Need to rescan filesystem entries:";
+        for (map { $store->find_collection( $_ ) } $res->{rescan_collections}->@*) {
             use Data::Dumper; say Dumper $_;
             say $_->{parent_id};
         }
     }
-
 }
 
 my $op = Filesys::DB::Operation->new(
